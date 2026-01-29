@@ -1,0 +1,133 @@
+# =============================================================================
+# Trivy Security Scanner Configuration
+# =============================================================================
+# Trivy is a comprehensive vulnerability scanner for containers and filesystems.
+#
+# Usage:
+#   Scan Docker image:
+#     trivy image --config security/trivy.yaml ragnosis-api:latest
+#
+#   Scan filesystem:
+#     trivy fs --config security/trivy.yaml .
+#
+#   Scan with custom severity:
+#     trivy image --severity CRITICAL,HIGH ragnosis-api:latest
+#
+# Documentation: https://aquasecurity.github.io/trivy/
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Scan Settings
+# -----------------------------------------------------------------------------
+scan:
+  # Security checks to perform
+  security-checks:
+    - vuln          # Vulnerability scanning
+    - config        # Misconfigurations
+    - secret        # Secret scanning
+
+  # Scanners to use
+  scanners:
+    - vuln
+    - misconfig
+    - secret
+
+# -----------------------------------------------------------------------------
+# Vulnerability Settings
+# -----------------------------------------------------------------------------
+vulnerability:
+  # Vulnerability types to scan
+  type:
+    - os            # OS package vulnerabilities
+    - library       # Application library vulnerabilities
+
+  # Ignore unfixed vulnerabilities
+  ignore-unfixed: false
+
+# -----------------------------------------------------------------------------
+# Severity Settings
+# -----------------------------------------------------------------------------
+severity:
+  - CRITICAL
+  - HIGH
+  - MEDIUM
+
+# -----------------------------------------------------------------------------
+# Output Settings
+# -----------------------------------------------------------------------------
+format: table
+
+# Output file (optional, overridden by CLI)
+# output: trivy-report.json
+
+# -----------------------------------------------------------------------------
+# Timeout
+# -----------------------------------------------------------------------------
+timeout: 10m
+
+# -----------------------------------------------------------------------------
+# Cache Settings
+# -----------------------------------------------------------------------------
+cache:
+  # Cache directory
+  dir: /tmp/trivy-cache
+
+  # Cache TTL
+  ttl: 24h
+
+# -----------------------------------------------------------------------------
+# Database Settings
+# -----------------------------------------------------------------------------
+db:
+  # Skip database update (use for offline scans)
+  skip-update: false
+
+  # Database repository
+  repository: ghcr.io/aquasecurity/trivy-db
+
+# -----------------------------------------------------------------------------
+# Ignore Policies
+# -----------------------------------------------------------------------------
+# Vulnerabilities to ignore (add IDs here if you've assessed and accepted risk)
+# Example:
+# ignore:
+#   - CVE-2023-XXXXX  # Reason for ignoring
+
+# -----------------------------------------------------------------------------
+# Secret Scanning
+# -----------------------------------------------------------------------------
+secret:
+  # Config file for secret patterns
+  # config: security/trivy-secret.yaml
+
+# -----------------------------------------------------------------------------
+# Misconfiguration Settings
+# -----------------------------------------------------------------------------
+misconfiguration:
+  # Check types
+  check:
+    - dockerfile
+    - kubernetes
+    - terraform
+    - cloudformation
+
+# -----------------------------------------------------------------------------
+# Image Settings (for container scanning)
+# -----------------------------------------------------------------------------
+image:
+  # Image sources to scan
+  input: []
+
+  # Remove image after scanning
+  removed-pkgs: false
+
+# -----------------------------------------------------------------------------
+# Exit Code
+# -----------------------------------------------------------------------------
+# Exit code when vulnerabilities are found
+# 0 = always pass
+# 1 = fail on vulnerabilities
+exit-code: 0
+
+# Exit code for specific severity levels (use in CI)
+# Override with: trivy image --exit-code 1 --severity CRITICAL

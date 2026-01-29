@@ -1,0 +1,142 @@
+# =============================================================================
+# Docker Compose for RAGnosis-AI Medical Chatbot
+# =============================================================================
+# Services:
+#   - api: Flask backend API server
+#   - ui: Streamlit frontend
+#
+# Usage:
+#   Build:   docker-compose -f docker/docker-compose.yml build
+#   Start:   docker-compose -f docker/docker-compose.yml up -d
+#   Stop:    docker-compose -f docker/docker-compose.yml down
+#   Logs:    docker-compose -f docker/docker-compose.yml logs -f
+# =============================================================================
+
+version: "3.8"
+
+services:
+  # ---------------------------------------------------------------------------
+  # Flask API Backend
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: ragnosis-api:latest
+    container_name: ragnosis-api
+    restart: unless-stopped
+
+    ports:
+      - "${API_PORT:-5000}:5000"
+
+    environment:
+      # API Settings
+      - API_HOST=0.0.0.0
+      - API_PORT=5000
+      - DEBUG=${DEBUG:-false}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # Model Settings
+      - EMBEDDING_MODEL_NAME=${EMBEDDING_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}
+      - LLM_MODEL_NAME=${LLM_MODEL_NAME:-google/flan-t5-base}
+      - DEVICE=${DEVICE:-cpu}
+      # Paths (inside container)
+      - DATA_DIR=/app/data
+      - VECTORSTORE_DIR=/app/vectorstore
+
+    volumes:
+      # Persist vector store and data
+      - vectorstore_data:/app/vectorstore
+      - document_data:/app/data
+      # Model cache (persist downloaded models)
+      - model_cache:/home/appuser/.cache
+      # Logs
+      - api_logs:/app/logs
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+    networks:
+      - ragnosis-network
+
+    # Resource limits (adjust based on your system)
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+
+  # ---------------------------------------------------------------------------
+  # Streamlit Frontend
+  # ---------------------------------------------------------------------------
+  ui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.streamlit
+    image: ragnosis-ui:latest
+    container_name: ragnosis-ui
+    restart: unless-stopped
+
+    ports:
+      - "${UI_PORT:-8501}:8501"
+
+    environment:
+      # API connection (service name as hostname)
+      - API_BASE_URL=http://api:5000
+      # Streamlit settings
+      - STREAMLIT_SERVER_PORT=8501
+      - STREAMLIT_SERVER_ADDRESS=0.0.0.0
+      - STREAMLIT_SERVER_HEADLESS=true
+
+    depends_on:
+      api:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+    networks:
+      - ragnosis-network
+
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  # Persist FAISS vector store
+  vectorstore_data:
+    driver: local
+
+  # Persist uploaded documents
+  document_data:
+    driver: local
+
+  # Cache downloaded HuggingFace models
+  model_cache:
+    driver: local
+
+  # API logs
+  api_logs:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  ragnosis-network:
+    driver: bridge
+    name: ragnosis-network

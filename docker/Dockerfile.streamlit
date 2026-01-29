@@ -1,0 +1,107 @@
+# =============================================================================
+# Dockerfile for RAGnosis-AI Medical Chatbot - Streamlit Frontend
+# =============================================================================
+# Lightweight image for Streamlit UI
+# Base image: Python 3.10 slim
+#
+# Build: docker build -f docker/Dockerfile.streamlit -t ragnosis-ui .
+# Run:   docker run -p 8501:8501 ragnosis-ui
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Stage 1: Builder - Install dependencies
+# -----------------------------------------------------------------------------
+FROM python:3.10-slim as builder
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Create virtual environment
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Install only UI dependencies (lighter than full requirements)
+RUN pip install --upgrade pip && \
+    pip install \
+    streamlit>=1.28.0 \
+    requests>=2.31.0 \
+    python-dotenv>=1.0.0
+
+# -----------------------------------------------------------------------------
+# Stage 2: Runtime - Final slim image
+# -----------------------------------------------------------------------------
+FROM python:3.10-slim as runtime
+
+# Labels
+LABEL maintainer="RAGnosis-AI Team" \
+      version="1.0.0" \
+      description="Medical RAG Chatbot Streamlit Frontend"
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    # Streamlit settings
+    STREAMLIT_SERVER_PORT=8501 \
+    STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
+    STREAMLIT_SERVER_HEADLESS=true \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
+    # API connection (override in docker-compose)
+    API_BASE_URL=http://api:5000
+
+# Create non-root user for security
+RUN groupadd --gid 1000 appgroup && \
+    useradd --uid 1000 --gid appgroup --shell /bin/bash --create-home appuser
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Copy virtual environment from builder
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Set working directory
+WORKDIR /app
+
+# Copy only the Streamlit app
+COPY --chown=appuser:appgroup app.py .
+
+# Create .streamlit config directory
+RUN mkdir -p /app/.streamlit && chown -R appuser:appgroup /app
+
+# Streamlit configuration
+RUN echo '\
+[server]\n\
+port = 8501\n\
+address = "0.0.0.0"\n\
+headless = true\n\
+enableCORS = false\n\
+enableXsrfProtection = true\n\
+\n\
+[browser]\n\
+gatherUsageStats = false\n\
+\n\
+[theme]\n\
+primaryColor = "#1f77b4"\n\
+backgroundColor = "#ffffff"\n\
+secondaryBackgroundColor = "#f0f2f6"\n\
+textColor = "#262730"\n\
+' > /app/.streamlit/config.toml
+
+# Switch to non-root user
+USER appuser
+
+# Expose Streamlit port
+EXPOSE 8501
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD curl -f http://localhost:8501/_stcore/health || exit 1
+
+# Default command
+CMD ["streamlit", "run", "app.py"]

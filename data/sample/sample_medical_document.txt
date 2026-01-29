@@ -1,0 +1,98 @@
+METFORMIN HYDROCHLORIDE PRESCRIBING INFORMATION
+================================================
+
+1. INDICATIONS AND USAGE
+
+Metformin hydrochloride tablets are indicated as an adjunct to diet and exercise to improve glycemic control in adults with type 2 diabetes mellitus.
+
+2. DOSAGE AND ADMINISTRATION
+
+2.1 Recommended Dosing
+- Adults: The usual starting dose is 500 mg twice daily or 850 mg once daily, given with meals.
+- Dosage increases should be made in increments of 500 mg weekly or 850 mg every 2 weeks.
+- Maximum recommended daily dose: 2550 mg in adults.
+
+2.2 Dosage in Patients with Renal Impairment
+- Assess renal function before initiating metformin.
+- Metformin is contraindicated in patients with an eGFR below 30 mL/min/1.73 m².
+- Initiating metformin in patients with an eGFR between 30-45 mL/min/1.73 m² is not recommended.
+
+3. CONTRAINDICATIONS
+
+Metformin hydrochloride tablets are contraindicated in patients with:
+- Severe renal impairment (eGFR below 30 mL/min/1.73 m²)
+- Known hypersensitivity to metformin
+- Acute or chronic metabolic acidosis, including diabetic ketoacidosis
+
+4. WARNINGS AND PRECAUTIONS
+
+4.1 Lactic Acidosis
+Postmarketing cases of metformin-associated lactic acidosis have resulted in death, hypothermia, hypotension, and resistant bradyarrhythmias. Symptoms include malaise, myalgias, respiratory distress, somnolence, and abdominal pain.
+
+Risk factors for lactic acidosis include:
+- Renal impairment
+- Concomitant use of certain drugs (e.g., carbonic anhydrase inhibitors)
+- Age 65 years or older
+- Radiological studies with contrast
+- Surgery and other procedures
+- Hypoxic states
+- Excessive alcohol intake
+- Hepatic impairment
+
+4.2 Vitamin B12 Deficiency
+Metformin may lower Vitamin B12 levels. Measure hematologic parameters annually.
+
+5. ADVERSE REACTIONS
+
+5.1 Common Adverse Reactions
+The most common adverse reactions (>5%) are:
+- Diarrhea
+- Nausea
+- Vomiting
+- Flatulence
+- Asthenia
+- Indigestion
+- Abdominal discomfort
+- Headache
+
+5.2 Hypoglycemia
+Hypoglycemia does not occur in patients receiving metformin alone under usual circumstances, but could occur when caloric intake is deficient, when strenuous exercise is not compensated by caloric supplementation, or during concomitant use with other glucose-lowering agents.
+
+6. DRUG INTERACTIONS
+
+6.1 Carbonic Anhydrase Inhibitors
+Topiramate or other carbonic anhydrase inhibitors may increase the risk of lactic acidosis.
+
+6.2 Cationic Drugs
+Cationic drugs (e.g., amiloride, digoxin, morphine, procainamide, quinidine, quinine, ranitidine, triamterene, trimethoprim, or vancomycin) that are eliminated by renal tubular secretion may increase metformin accumulation.
+
+6.3 Alcohol
+Alcohol potentiates the effect of metformin on lactate metabolism and may increase the risk of lactic acidosis.
+
+7. USE IN SPECIFIC POPULATIONS
+
+7.1 Pregnancy
+Limited data with metformin in pregnant women are not sufficient to determine a drug-associated risk of major birth defects or miscarriage.
+
+7.2 Lactation
+Limited published studies report that metformin is present in human milk.
+
+7.3 Pediatric Use
+Safety and effectiveness in pediatric patients below the age of 10 years have not been established.
+
+7.4 Geriatric Use
+Elderly patients are more likely to have decreased renal function. Use with caution in patients 65 years and older.
+
+8. CLINICAL PHARMACOLOGY
+
+8.1 Mechanism of Action
+Metformin decreases hepatic glucose production, decreases intestinal absorption of glucose, and improves insulin sensitivity by increasing peripheral glucose uptake and utilization.
+
+8.2 Pharmacokinetics
+Absorption: Metformin is slowly and incompletely absorbed from the gastrointestinal tract.
+Distribution: Negligibly bound to plasma proteins.
+Metabolism: Metformin is not metabolized.
+Excretion: Metformin is excreted unchanged in the urine.
+
+---
+END OF DOCUMENT
