@@ -170,13 +170,17 @@ def register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(IndexNotFoundError)
     def handle_index_not_found(error):
-        """Handle IndexNotFoundError exceptions."""
+        """Handle IndexNotFoundError by allowing web search fallback."""
+        # Don't return an error - let the route handler use web search fallback
+        # This handler should only trigger if the route didn't catch the error
+        logger.debug(f"IndexNotFoundError caught by Flask handler: {error}")
         return jsonify({
             "success": False,
-            "error": "Index Not Found",
-            "message": str(error),
-            "hint": "Please ingest documents first using POST /api/ingest",
-        }), 404
+            "error": {
+                "code": "INDEX_NOT_FOUND",
+                "message": "No local index available. Please ask a question to use web search.",
+            },
+        }), 503
 
     @app.errorhandler(EmbeddingError)
     def handle_embedding_error(error):

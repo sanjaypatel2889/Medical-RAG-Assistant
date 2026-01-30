@@ -47,7 +47,14 @@ def check_api_health() -> dict:
             timeout=10,
         )
         if response.status_code == 200:
-            return response.json()
+            try:
+                result = response.json()
+                # Ensure result is a dict
+                if isinstance(result, dict):
+                    return result
+                return {"status": "error", "message": "Invalid response format from API"}
+            except ValueError:
+                return {"status": "error", "message": "Invalid JSON from API"}
         return {"status": "error", "message": f"Status code: {response.status_code}"}
     except requests.exceptions.ConnectionError:
         return {"status": "offline", "message": "API server is not running"}
@@ -65,7 +72,12 @@ def get_api_status() -> dict:
             timeout=10,
         )
         if response.status_code == 200:
-            return response.json()
+            try:
+                result = response.json()
+                if isinstance(result, dict):
+                    return result
+            except ValueError:
+                pass
         return None
     except Exception:
         return None
@@ -83,9 +95,23 @@ def ingest_document(file_path: str, options: dict = None) -> dict:
             json=payload,
             timeout=API_TIMEOUT,
         )
-        return response.json()
+
+        # Safely parse JSON response
+        try:
+            result = response.json()
+        except ValueError:
+            # JSON decode error - return error dict
+            return {"success": False, "error": {"message": f"Invalid JSON response from server (status {response.status_code})"}}
+
+        # Ensure result is a dict (API might return a string in edge cases)
+        if not isinstance(result, dict):
+            return {"success": False, "error": {"message": f"Unexpected response format from server: {type(result).__name__}"}}
+
+        return result
     except requests.exceptions.Timeout:
         return {"success": False, "error": {"message": "Ingestion timed out"}}
+    except requests.exceptions.ConnectionError:
+        return {"success": False, "error": {"message": "Cannot connect to API server. Is it running?"}}
     except Exception as e:
         return {"success": False, "error": {"message": str(e)}}
 
@@ -102,9 +128,22 @@ def query_rag(query: str, options: dict = None) -> dict:
             json=payload,
             timeout=API_TIMEOUT,
         )
-        return response.json()
+
+        # Safely parse JSON response
+        try:
+            result = response.json()
+        except ValueError:
+            return {"success": False, "error": {"message": f"Invalid JSON response from server (status {response.status_code})"}}
+
+        # Ensure result is a dict
+        if not isinstance(result, dict):
+            return {"success": False, "error": {"message": f"Unexpected response format from server: {type(result).__name__}"}}
+
+        return result
     except requests.exceptions.Timeout:
         return {"success": False, "error": {"message": "Query timed out"}}
+    except requests.exceptions.ConnectionError:
+        return {"success": False, "error": {"message": "Cannot connect to API server. Is it running?"}}
     except Exception as e:
         return {"success": False, "error": {"message": str(e)}}
 
@@ -310,7 +349,10 @@ def render_document_upload():
                         },
                     )
 
-                    if result.get("success"):
+                    # Handle result safely
+                    if not isinstance(result, dict):
+                        st.error(f"❌ Ingestion failed: Invalid response from server")
+                    elif result.get("success"):
                         data = result.get("data", {})
                         st.success(
                             f"✅ Ingestion complete!\n\n"
@@ -321,8 +363,15 @@ def render_document_upload():
                         st.session_state.index_loaded = True
                         st.session_state.last_health_check = 0
                     else:
-                        error = result.get("error", {})
-                        st.error(f"❌ Ingestion failed: {error.get('message', 'Unknown error')}")
+                        error = result.get("error", "Unknown error")
+                        if isinstance(error, dict):
+                            message = error.get("message", "Unknown error")
+                        else:
+                            message = str(error) if error else "Unknown error"
+                        st.error(f"❌ Ingestion failed: {message}")
+
+                except Exception as e:
+                    st.error(f"❌ Ingestion failed: {str(e)}")
 
                 finally:
                     # Cleanup temp file
@@ -345,12 +394,12 @@ def render_chat_interface():
         return
 
     if not st.session_state.index_loaded:
-        st.info("📄 Upload and ingest documents first to enable queries.")
+        st.info("📄 No documents indexed yet. Queries will use web search for medical information.")
 
-    # Chat input
+    # Chat input - always enabled when API is online (web search fallback)
     query = st.chat_input(
         "Enter your medical question...",
-        disabled=not st.session_state.index_loaded,
+        disabled=False,
     )
 
     if query:
@@ -378,12 +427,17 @@ def render_chat_interface():
                 "latency": data.get("latency", {}),
                 "has_answer": data.get("has_answer", False),
                 "disclaimer": data.get("disclaimer", ""),
+                "is_web_sourced": data.get("is_web_sourced", False),
             }
         else:
-            error = result.get("error", {})
+            error = result.get("error", "Unknown error")
+            if isinstance(error, dict):
+                error_message = error.get("message", "Unknown error")
+            else:
+                error_message = str(error)
             response = {
                 "role": "assistant",
-                "content": f"Error: {error.get('message', 'Unknown error')}",
+                "content": f"Error: {error_message}",
                 "sources": [],
                 "confidence": 0,
                 "latency": {},
@@ -408,6 +462,14 @@ def render_chat_history():
                 st.write(message.get("content", ""))
         else:
             with st.chat_message("assistant"):
+                # Check if web-sourced
+                is_web_sourced = message.get("is_web_sourced", False)
+
+                # Web source indicator
+                if is_web_sourced:
+                    st.markdown("🌐 **Web Search Result**")
+                    st.caption("Information retrieved from web sources")
+
                 # Answer
                 st.write(message.get("content", ""))
 
@@ -419,7 +481,9 @@ def render_chat_history():
 
                 with col1:
                     confidence_pct = confidence * 100
-                    if confidence >= 0.7:
+                    if is_web_sourced:
+                        st.info(f"Confidence: {confidence_pct:.0f}% (Web)")
+                    elif confidence >= 0.7:
                         st.success(f"Confidence: {confidence_pct:.0f}%")
                     elif confidence >= 0.4:
                         st.warning(f"Confidence: {confidence_pct:.0f}%")
@@ -438,13 +502,18 @@ def render_chat_history():
                 # Sources
                 sources = message.get("sources", [])
                 if sources and st.session_state.get("rag_settings", {}).get("include_sources", True):
-                    with st.expander(f"📚 Sources ({len(sources)})"):
+                    source_label = "🌐 Web Sources" if is_web_sourced else "📚 Sources"
+                    with st.expander(f"{source_label} ({len(sources)})"):
                         for source in sources:
                             doc = source.get("document", "Unknown")
                             page = source.get("page")
                             score = source.get("relevance_score", 0)
+                            url = source.get("url", "")
+                            is_web = source.get("is_web_source", False)
 
-                            if page:
+                            if is_web and url:
+                                st.markdown(f"- **{doc}**\n  [{url}]({url})")
+                            elif page:
                                 st.markdown(f"- **{doc}**, Page {page} (Score: {score:.2f})")
                             else:
                                 st.markdown(f"- **{doc}** (Score: {score:.2f})")
@@ -452,7 +521,10 @@ def render_chat_history():
                 # Disclaimer
                 disclaimer = message.get("disclaimer", "")
                 if disclaimer:
-                    st.caption(f"⚠️ {disclaimer}")
+                    if is_web_sourced:
+                        st.warning(f"⚠️ {disclaimer}")
+                    else:
+                        st.caption(f"⚠️ {disclaimer}")
 
 
 def render_medical_disclaimer():

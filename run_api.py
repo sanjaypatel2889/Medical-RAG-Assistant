@@ -111,24 +111,24 @@ def preload_models() -> None:
 def print_startup_banner(host: str, port: int, debug: bool) -> None:
     """Print startup information."""
     banner = f"""
-╔══════════════════════════════════════════════════════════════╗
-║           Medical RAG Chatbot API Server                     ║
-╠══════════════════════════════════════════════════════════════╣
-║  Status:  Running                                            ║
-║  Host:    {host:<50} ║
-║  Port:    {port:<50} ║
-║  Debug:   {str(debug):<50} ║
-║  URL:     http://{host}:{port:<39} ║
-╠══════════════════════════════════════════════════════════════╣
-║  Endpoints:                                                  ║
-║    GET  /api/health  - Health check                          ║
-║    GET  /api/status  - System status                         ║
-║    POST /api/query   - Query the RAG system                  ║
-║    POST /api/ingest  - Ingest documents                      ║
-║    POST /api/clear   - Clear vector index                    ║
-╠══════════════════════════════════════════════════════════════╣
-║  Press Ctrl+C to stop                                        ║
-╚══════════════════════════════════════════════════════════════╝
+================================================================
+         Medical RAG Chatbot API Server
+================================================================
+  Status:  Running
+  Host:    {host}
+  Port:    {port}
+  Debug:   {debug}
+  URL:     http://{host}:{port}
+----------------------------------------------------------------
+  Endpoints:
+    GET  /api/health  - Health check
+    GET  /api/status  - System status
+    POST /api/query   - Query the RAG system
+    POST /api/ingest  - Ingest documents
+    POST /api/clear   - Clear vector index
+----------------------------------------------------------------
+  Press Ctrl+C to stop
+================================================================
     """
     print(banner)
 

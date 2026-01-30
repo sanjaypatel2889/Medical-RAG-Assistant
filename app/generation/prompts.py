@@ -105,6 +105,18 @@ To get accurate information about "{question}", I recommend:
 Remember: Always consult a qualified healthcare provider for medical advice."""
 
 
+WEB_RAG_PROMPT_TEMPLATE = """Answer the question based on the following information from web sources. Be accurate and cite which source the information comes from. If the information seems incomplete or unclear, acknowledge that.
+
+IMPORTANT: This information is from web sources and should be verified with healthcare professionals.
+
+Web Source Information:
+{context}
+
+Question: {question}
+
+Answer (based on web sources):"""
+
+
 # =============================================================================
 # Prompt Builder Class
 # =============================================================================
@@ -370,3 +382,37 @@ def get_medical_disclaimer() -> str:
 def get_short_disclaimer() -> str:
     """Get the short medical disclaimer."""
     return MEDICAL_DISCLAIMER_SHORT
+
+
+def build_web_rag_prompt(
+    context: str,
+    question: str,
+) -> FormattedPrompt:
+    """
+    Build a prompt for web-sourced content.
+
+    Args:
+        context: Context from web search results
+        question: User question
+
+    Returns:
+        FormattedPrompt object
+    """
+    if not context or not context.strip():
+        full_prompt = NO_CONTEXT_PROMPT.format(question=question)
+        return FormattedPrompt(
+            full_prompt=full_prompt,
+            context="",
+            question=question,
+        )
+
+    full_prompt = WEB_RAG_PROMPT_TEMPLATE.format(
+        context=context,
+        question=question,
+    )
+
+    return FormattedPrompt(
+        full_prompt=full_prompt,
+        context=context,
+        question=question,
+    )

@@ -23,6 +23,13 @@ from app.utils.logger import logger, rag_logger
 from app.retrieval.retriever import RetrievedContext
 from app.generation.llm import GenerationResult
 
+# Web search disclaimer - more cautious for web-sourced content
+WEB_SEARCH_DISCLAIMER = (
+    "This information was retrieved from web sources and may not be verified. "
+    "Always consult a qualified healthcare professional for medical advice. "
+    "The sources are provided for reference only."
+)
+
 
 @dataclass
 class Source:
@@ -35,24 +42,34 @@ class Source:
         page: Page number (if available)
         relevance_score: Similarity score
         chunk_id: Unique chunk identifier
+        is_web_source: Whether this is from web search
+        url: URL for web sources
     """
     index: int
     document: str
     page: Optional[int] = None
     relevance_score: float = 0.0
     chunk_id: Optional[str] = None
+    is_web_source: bool = False
+    url: Optional[str] = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary."""
-        return {
+        result = {
             "index": self.index,
             "document": self.document,
             "page": self.page,
             "relevance_score": round(self.relevance_score, 3),
             "chunk_id": self.chunk_id,
+            "is_web_source": self.is_web_source,
         }
+        if self.url:
+            result["url"] = self.url
+        return result
 
     def __str__(self) -> str:
+        if self.is_web_source and self.url:
+            return f"[{self.index}] {self.document} - {self.url}"
         if self.page:
             return f"[{self.index}] {self.document}, Page {self.page}"
         return f"[{self.index}] {self.document}"
@@ -73,6 +90,7 @@ class RAGResponse:
         generation_time_ms: Time for LLM generation
         total_time_ms: Total processing time
         has_answer: Whether a valid answer was generated
+        is_web_sourced: Whether the response is from web search
         created_at: Timestamp of response
     """
     query: str
@@ -84,6 +102,7 @@ class RAGResponse:
     generation_time_ms: float
     total_time_ms: float
     has_answer: bool = True
+    is_web_sourced: bool = False
     created_at: str = field(default_factory=lambda: datetime.now().isoformat())
 
     def to_dict(self) -> dict:
@@ -95,6 +114,7 @@ class RAGResponse:
             "confidence": round(self.confidence, 3),
             "disclaimer": self.disclaimer,
             "has_answer": self.has_answer,
+            "is_web_sourced": self.is_web_sourced,
             "latency": {
                 "retrieval_ms": round(self.retrieval_time_ms, 1),
                 "generation_ms": round(self.generation_time_ms, 1),
@@ -378,6 +398,77 @@ class ResponseBuilder:
             total_time_ms=0,
             has_answer=False,
         )
+
+    def build_web_response(
+        self,
+        query: str,
+        answer: str,
+        web_context,  # WebSearchContext from web_search module
+        generation_result: GenerationResult,
+        total_start_time: Optional[float] = None,
+    ) -> RAGResponse:
+        """
+        Build a response from web search results.
+
+        Args:
+            query: Original query
+            answer: Generated answer from LLM
+            web_context: WebSearchContext with web search results
+            generation_result: LLM generation result
+            total_start_time: Start time for total latency calculation
+
+        Returns:
+            RAGResponse with web-sourced content
+        """
+        # Calculate total time
+        total_time_ms = web_context.search_time_ms + generation_result.generation_time_ms
+
+        if total_start_time:
+            total_time_ms = (time.perf_counter() - total_start_time) * 1000
+
+        # Extract sources from web results
+        sources = []
+        for i, result in enumerate(web_context.results):
+            source = Source(
+                index=i + 1,
+                document=result.title,
+                page=None,
+                relevance_score=0.0,  # Web search doesn't provide scores
+                chunk_id=None,
+                is_web_source=True,
+                url=result.url,
+            )
+            sources.append(source)
+
+        # Format answer with web source indicator
+        formatted_answer = answer.strip() if answer else "Could not generate a response from web results."
+
+        # Calculate confidence (lower for web sources)
+        confidence = 0.5 if web_context.results else 0.0
+
+        # Check for valid answer
+        has_answer = bool(answer and answer.strip() and len(web_context.results) > 0)
+
+        response = RAGResponse(
+            query=query,
+            answer=formatted_answer,
+            sources=sources,
+            confidence=confidence,
+            disclaimer=WEB_SEARCH_DISCLAIMER,
+            retrieval_time_ms=web_context.search_time_ms,
+            generation_time_ms=generation_result.generation_time_ms,
+            total_time_ms=total_time_ms,
+            has_answer=has_answer,
+            is_web_sourced=True,
+        )
+
+        logger.info(
+            f"Web response built | Query: '{query[:50]}...' | "
+            f"Sources: {len(sources)} | "
+            f"Time: {total_time_ms:.0f}ms"
+        )
+
+        return response
 
 
 # =============================================================================

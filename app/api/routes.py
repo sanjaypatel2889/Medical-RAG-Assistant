@@ -303,6 +303,7 @@ def query():
         400: {"success": false, "error": {...}}
     """
     start_time = time.perf_counter()
+    print(f"[DEBUG] Query endpoint called", flush=True)  # Debug line
 
     try:
         # Parse and validate request
@@ -316,20 +317,79 @@ def query():
 
         logger.info(f"Processing query: '{query_text[:50]}...'")
 
-        # Get retriever and run RAG pipeline
-        retriever = get_retriever()
+        # Check if index files exist before trying to use retriever
+        # The vectorstore directory might exist (with .gitkeep) but have no index files
+        index_dir = settings.get_vectorstore_path()
+        index_file = index_dir / "index.faiss"
+        context = None
+        use_web_search = False
 
-        # Retrieve context
-        context = retriever.retrieve(query_text, top_k=top_k)
+        if not index_file.exists():
+            logger.info("No index found, will use web search")
+            use_web_search = True
+        else:
+            try:
+                # Get retriever and run RAG pipeline
+                retriever = get_retriever()
+                # Retrieve context
+                context = retriever.retrieve(query_text, top_k=top_k)
+            except IndexNotFoundError:
+                logger.info("No index available, will use web search")
+                use_web_search = True
+            except Exception as e:
+                logger.warning(f"Retrieval failed: {e}, will try web search")
+                use_web_search = True
 
-        # Check if we have relevant context
-        if not context.has_relevant_context:
+        # Check if we should use web search (no index or no relevant context)
+        if use_web_search or (context is not None and not context.has_relevant_context):
+            # Try web search as fallback
+            try:
+                from app.retrieval.web_search import get_web_searcher
+                from app.generation.llm import get_llm_generator
+                from app.generation.prompts import build_web_rag_prompt
+                from app.generation.response_builder import get_response_builder
+
+                logger.info(f"No local context found, trying web search for: '{query_text}'")
+
+                web_searcher = get_web_searcher()
+                web_context = web_searcher.search(query_text)
+
+                if web_context.results and web_context.context_text:
+                    # Generate answer using web context
+                    llm = get_llm_generator()
+                    prompt = build_web_rag_prompt(
+                        context=web_context.context_text,
+                        question=query_text,
+                    )
+
+                    generation_result = llm.generate(str(prompt))
+
+                    # Build web-sourced response
+                    builder = get_response_builder()
+                    response = builder.build_web_response(
+                        query=query_text,
+                        answer=generation_result.text,
+                        web_context=web_context,
+                        generation_result=generation_result,
+                        total_start_time=start_time,
+                    )
+
+                    return jsonify({
+                        "success": True,
+                        "data": _format_response(response, include_sources, include_disclaimer),
+                    }), 200
+
+            except Exception as e:
+                logger.warning(f"Web search fallback failed: {e}")
+
+            # If web search also fails, return no-context response
             from app.generation.response_builder import get_response_builder
 
             builder = get_response_builder()
+            retrieval_time = context.retrieval_time_ms if context else 0
             response = builder.build_no_context_response(
                 query=query_text,
-                retrieval_time_ms=context.retrieval_time_ms,
+                retrieval_time_ms=retrieval_time,
             )
 
             return jsonify({
@@ -337,7 +397,7 @@ def query():
                 "data": _format_response(response, include_sources, include_disclaimer),
             }), 200
 
-        # Generate response
+        # We have relevant context from local documents - generate response
         from app.generation.llm import get_llm_generator
         from app.generation.prompts import build_rag_prompt
         from app.generation.response_builder import get_response_builder
@@ -373,16 +433,6 @@ def query():
             },
         }), 400
 
-    except IndexNotFoundError as e:
-        return jsonify({
-            "success": False,
-            "error": {
-                "code": e.error_code,
-                "message": str(e),
-                "hint": "Run the ingestion pipeline first to build the index.",
-            },
-        }), 503
-
     except RAGBaseException as e:
         logger.error(f"RAG error during query: {e}")
         return jsonify({
@@ -390,6 +440,17 @@ def query():
             "error": {
                 "code": e.error_code,
                 "message": str(e),
+            },
+        }), 500
+
+    except Exception as e:
+        # Catch-all for unexpected errors to ensure consistent JSON format
+        logger.exception(f"Unexpected error during query: {e}")
+        return jsonify({
+            "success": False,
+            "error": {
+                "code": "UNEXPECTED_ERROR",
+                "message": str(e) if str(e) else "An unexpected error occurred during query",
             },
         }), 500
 
@@ -551,6 +612,17 @@ def ingest():
             },
         }), 500
 
+    except Exception as e:
+        # Catch-all for unexpected errors to ensure consistent JSON format
+        logger.exception(f"Unexpected error during ingestion: {e}")
+        return jsonify({
+            "success": False,
+            "error": {
+                "code": "UNEXPECTED_ERROR",
+                "message": str(e) if str(e) else "An unexpected error occurred during ingestion",
+            },
+        }), 500
+
 
 @api_bp.route("/clear", methods=["POST"])
 def clear_index():
@@ -608,6 +680,7 @@ def _format_response(
         "answer": response.answer,
         "confidence": round(response.confidence, 3),
         "has_answer": response.has_answer,
+        "is_web_sourced": getattr(response, 'is_web_sourced', False),
         "latency": {
             "retrieval_ms": round(response.retrieval_time_ms, 1),
             "generation_ms": round(response.generation_time_ms, 1),
